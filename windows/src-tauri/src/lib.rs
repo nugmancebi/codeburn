@@ -296,6 +296,8 @@ pub fn run() {
             commands::cursor_sync,
             commands::set_cursor_sync,
             commands::cursor_sync_env_off,
+            commands::cursor_sync_interval_minutes,
+            commands::set_cursor_sync_interval_minutes,
             commands::pick_directory,
             commands::daily_budgets,
             commands::set_daily_budget,
@@ -1449,6 +1451,17 @@ mod commands {
     pub fn set_cursor_sync(enabled: bool) -> Result<bool, String> {
         crate::settings::set_cursor_sync(enabled).map_err(|e| e.to_string())?;
         Ok(crate::settings::cursor_sync())
+    }
+
+    #[tauri::command]
+    pub fn cursor_sync_interval_minutes() -> u64 {
+        crate::settings::cursor_sync_interval_minutes()
+    }
+
+    #[tauri::command]
+    pub fn set_cursor_sync_interval_minutes(minutes: u64) -> Result<u64, String> {
+        crate::settings::set_cursor_sync_interval_minutes(minutes).map_err(|e| e.to_string())?;
+        Ok(crate::settings::cursor_sync_interval_minutes())
     }
 
     /// The shell's folder browser, which is modal and has to run where the app's windows

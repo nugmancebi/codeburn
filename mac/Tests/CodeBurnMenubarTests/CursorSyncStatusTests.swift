@@ -58,11 +58,11 @@ struct CursorSyncStatusTests {
         #expect(CursorSyncStatus.envOff(configEnabled: true, status: off))
         #expect(CursorSyncStatus.settingsFooter(configEnabled: true, status: off) == "Turned off by CODEBURN_CURSOR_SYNC=0")
         #expect(!CursorSyncStatus.envOff(configEnabled: false, status: off))
-        #expect(CursorSyncStatus.settingsFooter(configEnabled: false, status: off) == "Downloads your own usage export with the Cursor app's login, at most once an hour.")
+        #expect(CursorSyncStatus.settingsFooter(configEnabled: false, status: off) == "Downloads your own usage export with the Cursor app's login, on the interval below.")
         let ok = try Self.status(#"{"enabled": true, "state": "ok", "lastSuccessAt": "2026-10-05T11:48:00.000Z"}"#)
         #expect(!CursorSyncStatus.envOff(configEnabled: true, status: ok))
         #expect(CursorSyncStatus.settingsFooter(configEnabled: true, status: ok, now: Self.now) == "Synced from cursor.com 12m ago")
-        #expect(CursorSyncStatus.settingsFooter(configEnabled: true, status: nil) == "Downloads your own usage export with the Cursor app's login, at most once an hour.")
+        #expect(CursorSyncStatus.settingsFooter(configEnabled: true, status: nil) == "Downloads your own usage export with the Cursor app's login, on the interval below.")
     }
 
     @Test("the toggle writes only the cursorSync key, clearing it when on")
@@ -86,5 +86,28 @@ struct CursorSyncStatusTests {
         try Data("not json".utf8).write(to: URL(fileURLWithPath: config))
         #expect(throws: (any Error).self) { try CLICursorSyncConfig.persist(enabled: false, configDir: dir) }
         #expect(try String(contentsOfFile: config, encoding: .utf8) == "not json")
+    }
+
+    @Test("the interval writes cursorSyncIntervalMinutes, clearing the default hour")
+    func intervalRoundTrip() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cursor-sync-interval-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let config = (dir as NSString).appendingPathComponent("config.json")
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try Data(#"{"language": "fr"}"#.utf8).write(to: URL(fileURLWithPath: config))
+
+        #expect(CLICursorSyncConfig.loadIntervalMinutes(configDir: dir) == 60)
+        try CLICursorSyncConfig.persistInterval(minutes: 15, configDir: dir)
+        #expect(CLICursorSyncConfig.loadIntervalMinutes(configDir: dir) == 15)
+        var json = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: config))) as? [String: Any]
+        #expect(json?["cursorSyncIntervalMinutes"] as? Int == 15)
+        #expect(json?["language"] as? String == "fr")
+        try CLICursorSyncConfig.persistInterval(minutes: 12, configDir: dir)
+        #expect(CLICursorSyncConfig.loadIntervalMinutes(configDir: dir) == 12)
+        try CLICursorSyncConfig.persistInterval(minutes: 60, configDir: dir)
+        json = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: config))) as? [String: Any]
+        #expect(json?["cursorSyncIntervalMinutes"] == nil)
+        #expect(CLICursorSyncConfig.resolveIntervalMinutes(0) == 1)
+        #expect(CLICursorSyncConfig.resolveIntervalMinutes(10_000) == 1440)
     }
 }

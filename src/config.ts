@@ -89,6 +89,9 @@ export type CodeburnConfig = {
   // false stops the automatic download of the Cursor account's own usage
   // export (src/cursor-sync.ts). `codeburn import cursor --sync` still works.
   cursorSync?: boolean
+  // Minutes between automatic Cursor usage-export downloads. Absent = 60.
+  // Settings offer 1, 5, 15, 30, 60, or a custom minute value.
+  cursorSyncIntervalMinutes?: number
 }
 
 // Read synchronously by the aggregator on every period build, so it is set

@@ -12,6 +12,7 @@ import type { Section } from '../components/Sidebar'
 import { clearPolledMemo, usePolled } from '../hooks/usePolled'
 import { updateDownloadUrl, useUpdateStatus } from '../hooks/useUpdateStatus'
 import { version as appVersion } from '../../package.json'
+import { CURSOR_SYNC_INTERVAL_DEFAULT_MINUTES, CURSOR_SYNC_INTERVAL_MAX_MINUTES, CURSOR_SYNC_INTERVAL_MIN_MINUTES, isCursorSyncIntervalPreset, resolveCursorSyncIntervalMinutes } from '../lib/cursorSyncInterval'
 import { readDailyBudget } from '../lib/budget'
 import { formatConverted, formatCount, formatUsd, shortenProjectPath } from '../lib/format'
 import { codeburn, normalizeCliError } from '../lib/ipc'
@@ -724,26 +725,98 @@ function RowButton({ labelId, label, onClick }: { labelId: string; label: string
   return <button type="button" className="btnp" id={id} aria-labelledby={`${id} ${labelId}`} onClick={onClick}>{label}</button>
 }
 
-/** The config `cursorSync` switch, with the sync's last outcome as its description. */
+/** The config `cursorSync` switch and interval, with the sync's last outcome as the description. */
 function CursorSyncRow({ status }: { status?: CursorSyncStatus }) {
   const [enabled, setEnabled] = useState<boolean | null>(null)
+  const [minutes, setMinutes] = useState<number | null>(null)
+  const [choice, setChoice] = useState<string>('60')
+  const [customDraft, setCustomDraft] = useState('')
   useEffect(() => {
     codeburn.getCursorSync?.().then(setEnabled).catch(() => {})
+    const load = codeburn.getCursorSyncInterval
+    if (typeof load !== 'function') {
+      setMinutes(CURSOR_SYNC_INTERVAL_DEFAULT_MINUTES)
+      setChoice(String(CURSOR_SYNC_INTERVAL_DEFAULT_MINUTES))
+      return
+    }
+    load().then(value => {
+      const resolved = resolveCursorSyncIntervalMinutes(value)
+      setMinutes(resolved)
+      setChoice(isCursorSyncIntervalPreset(resolved) ? String(resolved) : 'custom')
+      setCustomDraft(String(resolved))
+    }).catch(() => {
+      setMinutes(CURSOR_SYNC_INTERVAL_DEFAULT_MINUTES)
+      setChoice(String(CURSOR_SYNC_INTERVAL_DEFAULT_MINUTES))
+    })
   }, [])
-  if (enabled === null) return null
+  if (enabled === null || minutes === null) return null
   const toggle = () => {
     const next = !enabled
     codeburn.setCursorSync?.(next).then(() => setEnabled(next)).catch(err => showToast(normalizeCliError(err).message, 'error'))
+  }
+  const persistInterval = (value: number) => {
+    const resolved = resolveCursorSyncIntervalMinutes(value)
+    const save = codeburn.setCursorSyncInterval
+    if (typeof save !== 'function') {
+      setMinutes(resolved)
+      setCustomDraft(String(resolved))
+      return
+    }
+    save(resolved).then(saved => {
+      const next = resolveCursorSyncIntervalMinutes(saved)
+      setMinutes(next)
+      setCustomDraft(String(next))
+    }).catch(err => showToast(normalizeCliError(err).message, 'error'))
+  }
+  const onChoice = (value: string) => {
+    setChoice(value)
+    if (value === 'custom') {
+      setCustomDraft(isCursorSyncIntervalPreset(minutes) ? '' : String(minutes))
+      return
+    }
+    persistInterval(Number(value))
+  }
+  const commitCustom = () => {
+    const parsed = Number(customDraft)
+    if (!Number.isFinite(parsed) || customDraft.trim() === '') return
+    persistInterval(parsed)
+    setChoice('custom')
   }
   // The config says on, but the CLI reports off: CODEBURN_CURSOR_SYNC=0 wins.
   const envOff = enabled && status?.enabled === false
   const on = enabled && !envOff
   const line = on && status ? cursorSyncLine(status) : null
-  return <div className="about-sec"><SettingRow
-    title={t('settings.providers.cursorSync.title')}
-    description={envOff ? t('settings.providers.cursorSync.envOff') : line ? <span className={line.warn ? 'cursor-sync-line warn' : 'cursor-sync-line'}>{line.text}</span> : t('settings.providers.cursorSync.detail')}
-    control={labelId => <button type="button" role="switch" aria-checked={on} aria-labelledby={labelId} className={on ? 'switch on' : 'switch'} disabled={envOff} onClick={toggle}><span className="switch-knob" /></button>}
-  /></div>
+  const intervalLocked = !on
+  return <div className="about-sec">
+    <SettingRow
+      title={t('settings.providers.cursorSync.title')}
+      description={envOff ? t('settings.providers.cursorSync.envOff') : line ? <span className={line.warn ? 'cursor-sync-line warn' : 'cursor-sync-line'}>{line.text}</span> : t('settings.providers.cursorSync.detail')}
+      control={labelId => <button type="button" role="switch" aria-checked={on} aria-labelledby={labelId} className={on ? 'switch on' : 'switch'} disabled={envOff} onClick={toggle}><span className="switch-knob" /></button>}
+    />
+    <SettingRow
+      title={t('settings.providers.cursorSync.interval')}
+      description={t('settings.providers.cursorSync.intervalHint')}
+      control={labelId => <span className="r" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <Dropdown
+          id={`${labelId}-interval`}
+          ariaLabel={t('settings.providers.cursorSync.interval')}
+          value={choice}
+          disabled={intervalLocked}
+          width={140}
+          options={[
+            { value: '1', label: t('settings.providers.cursorSync.interval.1') },
+            { value: '5', label: t('settings.providers.cursorSync.interval.5') },
+            { value: '15', label: t('settings.providers.cursorSync.interval.15') },
+            { value: '30', label: t('settings.providers.cursorSync.interval.30') },
+            { value: '60', label: t('settings.providers.cursorSync.interval.60') },
+            { value: 'custom', label: t('settings.providers.cursorSync.interval.custom') },
+          ]}
+          onChange={onChoice}
+        />
+        {choice === 'custom' && <input className="set-input" type="number" min={CURSOR_SYNC_INTERVAL_MIN_MINUTES} max={CURSOR_SYNC_INTERVAL_MAX_MINUTES} inputMode="numeric" aria-label={t('settings.providers.cursorSync.interval.customAria')} placeholder={t('settings.providers.cursorSync.interval.customPlaceholder')} value={customDraft} disabled={intervalLocked} onChange={event => setCustomDraft(event.target.value)} onBlur={commitCustom} onKeyDown={event => { if (event.key === 'Enter') { event.currentTarget.blur() } }} style={{ width: 72 }} />}
+      </span>}
+    />
+  </div>
 }
 
 /** The anonymous-telemetry consent toggle, mirroring the onboarding decision. */

@@ -555,6 +555,33 @@ pub fn set_cursor_sync(enabled: bool) -> Result<()> {
     Ok(())
 }
 
+const CURSOR_SYNC_INTERVAL_DEFAULT: u64 = 60;
+
+fn resolve_cursor_sync_interval_minutes(value: Option<&Value>) -> u64 {
+    let n = value.and_then(|v| v.as_u64().or_else(|| v.as_i64().map(|n| n as u64)).or_else(|| v.as_f64().map(|n| n.round() as u64)));
+    match n {
+        Some(n) if n >= 1 => n.min(24 * 60),
+        _ => CURSOR_SYNC_INTERVAL_DEFAULT,
+    }
+}
+
+/// Minutes between automatic Cursor usage-export downloads. Absent = 60.
+pub fn cursor_sync_interval_minutes() -> u64 {
+    resolve_cursor_sync_interval_minutes(crate::config::read().get("cursorSyncIntervalMinutes"))
+}
+
+pub fn set_cursor_sync_interval_minutes(minutes: u64) -> Result<()> {
+    let resolved = minutes.clamp(1, 24 * 60);
+    crate::config::update(|obj| {
+        if resolved == CURSOR_SYNC_INTERVAL_DEFAULT {
+            obj.remove("cursorSyncIntervalMinutes");
+        } else {
+            obj.insert("cursorSyncIntervalMinutes".into(), Value::from(resolved));
+        }
+    })?;
+    Ok(())
+}
+
 /// The daily alert thresholds. Both live in the CLI's config because the tray reads them from
 /// Rust, before any webview exists. Zero means off, which is stored as the key's absence
 /// rather than a zero the CLI would have to special-case.

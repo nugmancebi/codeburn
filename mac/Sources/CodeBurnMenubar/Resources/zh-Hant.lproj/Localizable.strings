@@ -740,6 +740,14 @@
 "Couldn't reach cursor.com, will retry" = "無法連線到 cursor.com，將會重試";
 "Couldn't read the usage export from cursor.com, will retry" = "無法讀取 cursor.com 的用量匯出，將會重試";
 "Sync Cursor usage from cursor.com" = "從 cursor.com 同步 Cursor 用量";
-"Downloads your own usage export with the Cursor app's login, at most once an hour." = "使用 Cursor 應用的登入下載你自己的用量匯出，每小時最多一次。";
+"Downloads your own usage export with the Cursor app's login, on the interval below." = "使用 Cursor 應用的登入，依下方間隔下載你自己的用量匯出。";
+"Sync interval" = "同步間隔";
+"1 min" = "1 分鐘";
+"5 min" = "5 分鐘";
+"15 min" = "15 分鐘";
+"30 min" = "30 分鐘";
+"1 hour" = "1 小時";
+"Custom (min)" = "自訂（分鐘）";
+"Custom interval in minutes" = "自訂間隔（分鐘）";
 "Turned off by CODEBURN_CURSOR_SYNC=0" = "已被 CODEBURN_CURSOR_SYNC=0 關閉";
 "Couldn't save the setting: config.json is invalid or locked" = "無法儲存設定：config.json 無效或已被鎖定";

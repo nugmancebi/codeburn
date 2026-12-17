@@ -219,6 +219,27 @@ describe.skipIf(!isSqliteAvailable())('maybeSyncCursor', () => {
     expect(await maybeSyncCursor({ now: NOW, fetchImpl: f, provider: 'grokbot' })).toMatchObject({ added: 3 })
   })
 
+  it('honors cursorSyncIntervalMinutes and lets a shorter interval take effect immediately', async () => {
+    await mkdir(join(HOME, '.config', 'codeburn'), { recursive: true })
+    await writeFile(join(HOME, '.config', 'codeburn', 'config.json'), JSON.stringify({ cursorSyncIntervalMinutes: 15 }))
+    const f = fakeFetch()
+    expect(await maybeSyncCursor({ now: NOW, fetchImpl: f })).toMatchObject({ added: 3 })
+    const saved = await state()
+    expect(saved.nextAttemptAt).toBeGreaterThanOrEqual(NOW + 15 * MIN)
+    expect(saved.nextAttemptAt).toBeLessThan(NOW + 15 * MIN + Math.max(1_000, Math.min(5 * MIN, Math.floor(15 * MIN / 10))))
+    const g = fakeFetch()
+    expect(await maybeSyncCursor({ now: NOW + 14 * MIN, fetchImpl: g })).toBeNull()
+    expect(g).not.toHaveBeenCalled()
+    await maybeSyncCursor({ now: NOW + 17 * MIN, fetchImpl: g })
+    expect(g).toHaveBeenCalled()
+
+    await writeFile(join(HOME, '.config', 'codeburn', 'config.json'), JSON.stringify({ cursorSyncIntervalMinutes: 5 }))
+    const h = fakeFetch()
+    expect(await maybeSyncCursor({ now: NOW + 17 * MIN + 4 * MIN, fetchImpl: h })).toBeNull()
+    await maybeSyncCursor({ now: NOW + 17 * MIN + 6 * MIN, fetchImpl: h })
+    expect(h).toHaveBeenCalled()
+  })
+
   it('the off switch (env or config) stops automatic syncs, not a forced one', async () => {
     const f = fakeFetch()
     process.env['CODEBURN_CURSOR_SYNC'] = '0'

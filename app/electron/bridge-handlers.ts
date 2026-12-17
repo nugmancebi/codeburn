@@ -214,6 +214,18 @@ export function readConfigCursorSync(): boolean {
   return readConfigKey('cursorSync') !== false
 }
 
+const CURSOR_SYNC_INTERVAL_DEFAULT = 60
+
+export function resolveCursorSyncIntervalMinutes(value: unknown): number {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN
+  if (!Number.isFinite(n)) return CURSOR_SYNC_INTERVAL_DEFAULT
+  return Math.min(24 * 60, Math.max(1, Math.round(n)))
+}
+
+export function readConfigCursorSyncInterval(): number {
+  return resolveCursorSyncIntervalMinutes(readConfigKey('cursorSyncIntervalMinutes'))
+}
+
 /**
  * Persist config `language` (null clears it), preserving every other key.
  */
@@ -224,6 +236,13 @@ export function writeConfigLanguage(language: string | null): void {
 /** On is the CLI's default, so it clears the key rather than storing `true`. */
 export function writeConfigCursorSync(enabled: boolean): void {
   writeConfigKey('cursorSync', enabled ? undefined : false)
+}
+
+/** Default 60 minutes is stored as the key's absence, matching the CLI. */
+export function writeConfigCursorSyncInterval(minutes: unknown): void {
+  if (typeof minutes !== 'number' || !Number.isFinite(minutes)) throw new CliError('bad-args', 'invalid cursorSyncIntervalMinutes value')
+  const resolved = resolveCursorSyncIntervalMinutes(minutes)
+  writeConfigKey('cursorSyncIntervalMinutes', resolved === CURSOR_SYNC_INTERVAL_DEFAULT ? undefined : resolved)
 }
 
 /**
@@ -927,6 +946,15 @@ export function createBridgeHandlers(deps: Deps): Record<string, Handler> {
         if (typeof enabled !== 'boolean') throw new CliError('bad-args', 'invalid cursorSync value')
         writeConfigCursorSync(enabled)
         return { ok: true, value: undefined }
+      } catch (err) {
+        return { ok: false, error: toEnvelopeError(err) }
+      }
+    },
+    'codeburn:getCursorSyncInterval': async () => ({ ok: true, value: readConfigCursorSyncInterval() }),
+    'codeburn:setCursorSyncInterval': async (minutes?: unknown) => {
+      try {
+        writeConfigCursorSyncInterval(minutes)
+        return { ok: true, value: readConfigCursorSyncInterval() }
       } catch (err) {
         return { ok: false, error: toEnvelopeError(err) }
       }

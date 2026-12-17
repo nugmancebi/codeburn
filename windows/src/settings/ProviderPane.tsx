@@ -187,15 +187,29 @@ function ClaudeConfigDirs() {
   )
 }
 
-/// The CLI's `cursorSync` config key. The status line lives in the popover's Cursor tab.
+const CURSOR_SYNC_PRESETS = [1, 5, 15, 30, 60]
+
+/// The CLI's `cursorSync` config key and interval. The status line lives in the popover's Cursor tab.
 function CursorSync() {
   const [enabled, setEnabled] = useState<boolean | null>(null)
   const [envOff, setEnvOff] = useState(false)
+  const [minutes, setMinutes] = useState<number | null>(null)
+  const [choice, setChoice] = useState('60')
+  const [customDraft, setCustomDraft] = useState('60')
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     invoke<boolean>('cursor_sync').then(setEnabled).catch(() => {})
     invoke<boolean>('cursor_sync_env_off').then(setEnvOff).catch(() => {})
+    invoke<number>('cursor_sync_interval_minutes').then(value => {
+      const resolved = Math.min(24 * 60, Math.max(1, Math.round(value)))
+      setMinutes(resolved)
+      setChoice(CURSOR_SYNC_PRESETS.includes(resolved) ? String(resolved) : 'custom')
+      setCustomDraft(String(resolved))
+    }).catch(() => {
+      setMinutes(60)
+      setChoice('60')
+    })
   }, [])
 
   const toggle = async () => {
@@ -207,13 +221,60 @@ function CursorSync() {
     }
   }
 
-  if (enabled === null) return null
+  const persistInterval = async (value: number) => {
+    setError(null)
+    try {
+      const saved = await invoke<number>('set_cursor_sync_interval_minutes', { minutes: value })
+      setMinutes(saved)
+      setCustomDraft(String(saved))
+      setChoice(CURSOR_SYNC_PRESETS.includes(saved) ? String(saved) : 'custom')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  if (enabled === null || minutes === null) return null
+  const on = enabled && !envOff
   return (
-    <Group title="Usage Sync" footer="CodeBurn downloads your own usage export with the Cursor app's login, at most once an hour.">
+    <Group title="Usage Sync" footer="CodeBurn downloads your own usage export with the Cursor app's login, on the interval below.">
       <Row
         label="Sync Cursor usage from cursor.com"
         hint={enabled && envOff ? 'Turned off by CODEBURN_CURSOR_SYNC=0' : undefined}
-        control={<Switch on={enabled && !envOff} disabled={enabled && envOff} onToggle={() => { void toggle() }} ariaLabel="Sync Cursor usage from cursor.com" />}
+        control={<Switch on={on} disabled={enabled && envOff} onToggle={() => { void toggle() }} ariaLabel="Sync Cursor usage from cursor.com" />}
+      />
+      <Row
+        label="Sync interval"
+        hint="How often CodeBurn downloads your Cursor usage export."
+        control={<span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <Select
+            value={choice}
+            ariaLabel="Sync interval"
+            disabled={!on}
+            options={[
+              { id: '1', label: '1 min' },
+              { id: '5', label: '5 min' },
+              { id: '15', label: '15 min' },
+              { id: '30', label: '30 min' },
+              { id: '60', label: '1 hour' },
+              { id: 'custom', label: 'Custom (min)' },
+            ]}
+            onChange={value => {
+              setChoice(value)
+              if (value !== 'custom') void persistInterval(Number(value))
+            }}
+          />
+          {choice === 'custom' && (
+            <Field
+              value={customDraft}
+              onChange={setCustomDraft}
+              ariaLabel="Custom interval in minutes"
+              placeholder="min"
+              width={72}
+              disabled={!on}
+              onBlur={() => { const parsed = Number(customDraft); if (Number.isFinite(parsed)) void persistInterval(Math.round(parsed)) }}
+            />
+          )}
+        </span>}
       />
       {error && <Note><span className="stg-error">{error}</span></Note>}
     </Group>

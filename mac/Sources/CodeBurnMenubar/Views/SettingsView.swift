@@ -1880,9 +1880,13 @@ private struct GenericProviderSettingsTab: View {
 private struct CursorSyncSettingsSection: View {
     @Environment(AppStore.self) private var store
     @State private var enabled = CLICursorSyncConfig.load()
+    @State private var intervalMinutes = CLICursorSyncConfig.loadIntervalMinutes()
+    @State private var intervalChoice = CursorSyncIntervalChoice(minutes: CLICursorSyncConfig.loadIntervalMinutes())
+    @State private var customDraft = String(CLICursorSyncConfig.loadIntervalMinutes())
     @State private var saveError: String?
 
     private var envOff: Bool { CursorSyncStatus.envOff(configEnabled: enabled, status: store.payload.cursorSync) }
+    private var intervalLocked: Bool { !(enabled && !envOff) }
 
     var body: some View {
         Section {
@@ -1900,6 +1904,22 @@ private struct CursorSyncSettingsSection: View {
                 }
             ))
             .disabled(envOff)
+            Picker(L("Sync interval"), selection: $intervalChoice) {
+                ForEach(CursorSyncIntervalChoice.allCases) { choice in
+                    Text(choice.label).tag(choice)
+                }
+            }
+            .pickerStyle(.menu)
+            .disabled(intervalLocked)
+            .onChange(of: intervalChoice) { _, next in
+                guard next != .custom else { return }
+                persistInterval(next.minutes)
+            }
+            if intervalChoice == .custom {
+                TextField(L("Custom interval in minutes"), text: $customDraft)
+                    .disabled(intervalLocked)
+                    .onSubmit { persistCustom() }
+            }
         } footer: {
             Text(footer)
                 .font(.system(size: 11))
@@ -1908,6 +1928,58 @@ private struct CursorSyncSettingsSection: View {
 
     private var footer: String {
         saveError ?? CursorSyncStatus.settingsFooter(configEnabled: enabled, status: store.payload.cursorSync)
+    }
+
+    private func persistInterval(_ minutes: Int) {
+        do {
+            try CLICursorSyncConfig.persistInterval(minutes: minutes)
+            intervalMinutes = CLICursorSyncConfig.loadIntervalMinutes()
+            customDraft = String(intervalMinutes)
+            saveError = nil
+        } catch {
+            NSLog("CodeBurn: failed to persist cursorSync interval: \(error)")
+            saveError = L("Couldn't save the setting: config.json is invalid or locked")
+        }
+    }
+
+    private func persistCustom() {
+        guard let parsed = Int(customDraft.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+        persistInterval(parsed)
+        intervalChoice = CursorSyncIntervalChoice(minutes: intervalMinutes)
+    }
+}
+
+private enum CursorSyncIntervalChoice: Int, CaseIterable, Identifiable {
+    case one = 1
+    case five = 5
+    case fifteen = 15
+    case thirty = 30
+    case hour = 60
+    case custom = 0
+
+    var id: Int { rawValue }
+    var minutes: Int { rawValue == 0 ? CLICursorSyncConfig.defaultIntervalMinutes : rawValue }
+
+    var label: String {
+        switch self {
+        case .one: return L("1 min")
+        case .five: return L("5 min")
+        case .fifteen: return L("15 min")
+        case .thirty: return L("30 min")
+        case .hour: return L("1 hour")
+        case .custom: return L("Custom (min)")
+        }
+    }
+
+    init(minutes: Int) {
+        switch minutes {
+        case 1: self = .one
+        case 5: self = .five
+        case 15: self = .fifteen
+        case 30: self = .thirty
+        case 60: self = .hour
+        default: self = .custom
+        }
     }
 }
 

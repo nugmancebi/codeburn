@@ -5,6 +5,7 @@ import { dirname, join } from 'path'
 
 import { getCodeburnCacheDir } from './cache-dir.js'
 import { readConfig } from './config.js'
+import { cursorSyncIntervalMs, cursorSyncJitterMs } from './cursor-sync-interval.js'
 import { cursorImportPath, importCursorCsvText, loadCursorImport, replacedProviders, type CoverageRange, type CursorImportSummary } from './cursor-import.js'
 import { invalidateProviderDays, toDateString } from './daily-cache.js'
 import { cursorAccessTokenFromDatabase, cursorDatabasePath, cursorLockedMessage, cursorSessionCookie, cursorTokenClaims, isCursorSafeStorageToken, unwrapCursorStoredToken } from './quota/cursor.js'
@@ -17,8 +18,6 @@ import { readKeychainPassword, sanitizeError } from './quota/security.js'
 const EXPORT_URL = 'https://cursor.com/api/dashboard/export-usage-events-csv'
 // The menubar refresh calls this every poll, so the throttle is what bounds
 // traffic to cursor.com. The jitter spreads installs that started together.
-const THROTTLE_MS = 3_600_000
-const JITTER_MS = 5 * 60_000
 const REJECTED_BACKOFF_MS = 6 * 3_600_000
 const MAX_FAILURES = 3
 const FAILURE_BACKOFF_MS = 6 * 3_600_000
@@ -187,10 +186,25 @@ export async function maybeSyncCursor(opts: { force?: boolean; now?: number; fet
   try {
     if (!force && !(await cursorSyncEnabled())) return null
     state = await readState()
-    if (!force && state.nextAttemptAt !== undefined && now < state.nextAttemptAt) return null
+    const intervalMs = cursorSyncIntervalMs((await readConfig()).cursorSyncIntervalMinutes)
+    const jitterMs = cursorSyncJitterMs(intervalMs)
+    // Gate on the configured interval so shortening it takes effect immediately.
+    // Honor the stored nextAttemptAt only while it still sits inside this
+    // interval's jitter window; an old hourly nextAttemptAt must not outlive a
+    // new 5-minute setting.
+    if (!force && state.lastAttemptAt !== undefined) {
+      const dueAt = state.lastAttemptAt + intervalMs
+      const jittered = state.nextAttemptAt
+      const due = jittered !== undefined && jittered >= dueAt && jittered < dueAt + jitterMs ? jittered : dueAt
+      if (now < due) return null
+    } else if (!force && state.nextAttemptAt !== undefined && now < state.nextAttemptAt) return null
+    if (!force && state.backoffUntil !== undefined && now < state.backoffUntil && state.rejectedExp === undefined) {
+      // Token-specific 401/403 backoff is rechecked after the token is opened.
+      return null
+    }
     const stored = (await cursorAccessTokenFromDatabase(cursorDatabasePath()))?.trim()
     if (!stored) throw new Skip('the Cursor app is not signed in on this machine')
-    const throttle = { lastAttemptAt: now, nextAttemptAt: now + THROTTLE_MS + Math.floor(Math.random() * JITTER_MS) }
+    const throttle = { lastAttemptAt: now, nextAttemptAt: now + intervalMs + Math.floor(Math.random() * jitterMs) }
     const sealed = isCursorSafeStorageToken(stored)
     let token = stored
     if (sealed && !force && unlocked?.stored === stored) token = unlocked.token

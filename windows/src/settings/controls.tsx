@@ -47,14 +47,15 @@ type Option<T> = { id: T; label: string; disabled?: boolean }
 /// window chrome, so the platform control is the honest one and it comes with keyboard
 /// handling for free.
 export function Select<T extends string | number>({
-  value, options, onChange, ariaLabel,
-}: { value: T; options: Array<Option<T>>; onChange: (value: T) => void; ariaLabel?: string }) {
+  value, options, onChange, ariaLabel, disabled = false,
+}: { value: T; options: Array<Option<T>>; onChange: (value: T) => void; ariaLabel?: string; disabled?: boolean }) {
   const numeric = typeof value === 'number'
   return (
     <select
       className="stg-select"
       aria-label={ariaLabel}
       value={String(value)}
+      disabled={disabled}
       onChange={e => onChange((numeric ? Number(e.target.value) : e.target.value) as T)}
     >
       {options.map(option => (
@@ -113,13 +114,15 @@ export function Slider({ value, min, max, step, onChange, ariaLabel }: {
   )
 }
 
-export function Field({ value, onChange, placeholder, secure = false, ariaLabel, width }: {
+export function Field({ value, onChange, placeholder, secure = false, ariaLabel, width, disabled = false, onBlur }: {
   value: string
   onChange: (value: string) => void
   placeholder?: string
   secure?: boolean
   ariaLabel?: string
   width?: number
+  disabled?: boolean
+  onBlur?: () => void
 }) {
   return (
     <input
@@ -128,8 +131,10 @@ export function Field({ value, onChange, placeholder, secure = false, ariaLabel,
       aria-label={ariaLabel}
       placeholder={placeholder}
       value={value}
+      disabled={disabled}
       style={width ? { width } : undefined}
       onChange={e => onChange(e.target.value)}
+      onBlur={onBlur}
     />
   )
 }

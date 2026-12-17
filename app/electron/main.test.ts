@@ -76,6 +76,8 @@ const CHANNELS = [
   'codeburn:setLanguage',
   'codeburn:getCursorSync',
   'codeburn:setCursorSync',
+  'codeburn:getCursorSyncInterval',
+  'codeburn:setCursorSyncInterval',
   'codeburn:setCurrency',
   'codeburn:resetCurrency',
   'codeburn:addAlias',
@@ -1490,6 +1492,12 @@ describe('codeburn:setCursorSync', () => {
       await handlers['codeburn:setCursorSync']!(true)
       expect(JSON.parse(fs.readFileSync(config, 'utf8'))).toEqual({ language: 'fr', currency: { code: 'EUR' } })
       expect(await handlers['codeburn:setCursorSync']!('off')).toMatchObject({ ok: false })
+      expect(await handlers['codeburn:getCursorSyncInterval']!()).toEqual({ ok: true, value: 60 })
+      expect(await handlers['codeburn:setCursorSyncInterval']!(15)).toEqual({ ok: true, value: 15 })
+      expect(JSON.parse(fs.readFileSync(config, 'utf8'))).toEqual({ language: 'fr', currency: { code: 'EUR' }, cursorSyncIntervalMinutes: 15 })
+      expect(await handlers['codeburn:setCursorSyncInterval']!(60)).toEqual({ ok: true, value: 60 })
+      expect(JSON.parse(fs.readFileSync(config, 'utf8'))).toEqual({ language: 'fr', currency: { code: 'EUR' } })
+      expect(await handlers['codeburn:setCursorSyncInterval']!('15')).toMatchObject({ ok: false })
       for (const body of ['null', '[1,2]', '{ not json']) {
         writeFileSync(config, body)
         expect(await handlers['codeburn:setCursorSync']!(false)).toMatchObject({ ok: false })

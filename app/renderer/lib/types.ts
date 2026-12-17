@@ -1357,6 +1357,9 @@ export interface CodeburnBridge {
   /** The config `cursorSync` switch (absent = on). */
   getCursorSync?(): Promise<boolean>
   setCursorSync?(enabled: boolean): Promise<void>
+  /** Minutes between automatic Cursor usage-export downloads (absent = 60). */
+  getCursorSyncInterval?(): Promise<number>
+  setCursorSyncInterval?(minutes: number): Promise<number>
   /** Subscribe to cold-start scan progress; returns an unsubscribe fn. */
   onProgress(cb: (event: ScanProgressEvent) => void): () => void
   /** Read the cached update-availability status (launch + 24h background check). */

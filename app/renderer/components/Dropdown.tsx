@@ -20,6 +20,7 @@ export function Dropdown({
   footer,
   search,
   onOpen,
+  disabled = false,
 }: {
   value: string
   options: DropdownOption[]
@@ -27,6 +28,7 @@ export function Dropdown({
   ariaLabel: string
   id: string
   width?: React.CSSProperties['width']
+  disabled?: boolean
   /** Optional leading glyph (e.g. a provider logo) shown in the trigger and each option. */
   renderIcon?: (value: string) => ReactNode
   /** Optional non-interactive note pinned below the options in the open menu. */
@@ -101,7 +103,8 @@ export function Dropdown({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={menuId}
-        onClick={() => open ? close() : show()}
+        disabled={disabled}
+        onClick={() => { if (!disabled) open ? close() : show() }}
         onKeyDown={event => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault()

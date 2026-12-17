@@ -41,6 +41,8 @@ const mocks = vi.hoisted(() => ({
   setTelemetryEnabled: vi.fn<(enabled: boolean) => Promise<TelemetryStatus | null>>(),
   getCursorSync: vi.fn<() => Promise<boolean>>(),
   setCursorSync: vi.fn<(enabled: boolean) => Promise<void>>(),
+  getCursorSyncInterval: vi.fn<() => Promise<number>>(),
+  setCursorSyncInterval: vi.fn<(minutes: number) => Promise<number>>(),
 }))
 vi.mock('../lib/ipc', async orig => {
   const actual = await orig<typeof import('../lib/ipc')>()
@@ -117,6 +119,10 @@ describe('Settings', () => {
     mocks.openExternal.mockResolvedValue(undefined)
     mocks.telemetryStatus.mockResolvedValue(telemetryOff)
     mocks.setTelemetryEnabled.mockImplementation(async enabled => ({ ...telemetryOff, enabled }))
+    mocks.getCursorSync.mockResolvedValue(true)
+    mocks.setCursorSync.mockResolvedValue(undefined)
+    mocks.getCursorSyncInterval.mockResolvedValue(60)
+    mocks.setCursorSyncInterval.mockImplementation(async minutes => minutes)
     // No bundled tray app unless a test says otherwise, which is every platform but Windows.
     mocks.companionStatus.mockResolvedValue({ supported: false, menuBar: false, sidebar: false, store: false })
     mocks.trayPrefs.mockResolvedValue(trayPrefs)
@@ -629,10 +635,36 @@ describe('Settings', () => {
     await user.click(toggle)
     expect(mocks.setCursorSync).toHaveBeenCalledWith(false)
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'))
-    expect(screen.getByText("Downloads your own usage export with the Cursor app's login, at most once an hour.")).toBeInTheDocument()
+    expect(screen.getByText("Downloads your own usage export with the Cursor app's login, on the interval below.")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sync interval' })).toHaveTextContent('1 hour')
 
     await user.click(toggle)
     expect(mocks.setCursorSync).toHaveBeenLastCalledWith(true)
+  })
+
+  it('writes a preset Cursor sync interval and a custom minute value', async () => {
+    mocks.getOverview.mockResolvedValue({
+      current: { providers: { cursor: 3.5 }, providerDetails: [{ id: 'cursor', label: 'Cursor', cost: 3.5 }] },
+      cursorSync: { enabled: true, state: 'ok', lastSuccessAt: new Date().toISOString() },
+    } as unknown as MenubarPayload)
+    mocks.getCursorSync.mockResolvedValue(true)
+    mocks.getCursorSyncInterval.mockResolvedValue(60)
+    const user = userEvent.setup()
+    render(<Settings period="week" />)
+    await user.click(screen.getByRole('button', { name: 'Providers' }))
+
+    const interval = await screen.findByRole('button', { name: 'Sync interval' })
+    await user.click(interval)
+    await user.click(screen.getByRole('option', { name: '15 min' }))
+    expect(mocks.setCursorSyncInterval).toHaveBeenCalledWith(15)
+
+    await user.click(interval)
+    await user.click(screen.getByRole('option', { name: 'Custom (min)' }))
+    const custom = await screen.findByRole('spinbutton', { name: 'Custom interval in minutes' })
+    await user.clear(custom)
+    await user.type(custom, '12')
+    await user.tab()
+    expect(mocks.setCursorSyncInterval).toHaveBeenLastCalledWith(12)
   })
 
   it('shows the env override and disables the Cursor sync switch', async () => {

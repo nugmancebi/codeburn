@@ -25,7 +25,7 @@ let companionUpdate: CompanionUpdater | null = null
 
 export {
   appleLanguageFor, exportedPath, makeProgressReader, NO_COMPANION, NO_COMPANION_ACTION,
-  readConfigCursorSync, readConfigLanguage, readProjectFilter, writeConfigCursorSync, writeConfigLanguage, writeProjectFilter,
+  readConfigCursorSync, readConfigCursorSyncInterval, readConfigLanguage, readProjectFilter, writeConfigCursorSync, writeConfigCursorSyncInterval, writeConfigLanguage, writeProjectFilter,
 } from './bridge-handlers'
 export type { Envelope, ProjectFilter, TelemetryBridge } from './bridge-handlers'
 

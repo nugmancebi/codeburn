@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- **Cursor usage sync interval is configurable.** Settings → Cursor has a single-select dropdown: 1 min, 5 min, 15 min, 30 min, 1 hour, or Custom (min). It writes `cursorSyncIntervalMinutes` in `~/.config/codeburn/config.json` (absent = 60). Shortening the interval takes effect without waiting out the previous hour.
+
 ## 0.9.29 - 2026-12-14
 
 Upgrade note: the first start after updating reads all your session history again and rebuilds CodeBurn's saved data once. On one large history this took about 80 s on a quiet machine, and nothing is shown until it finishes. After that CodeBurn returns to normal. Past days can change, because the price list was refreshed and several readers now count differently (see Fixed, money and counts). Days whose session files are gone keep the figures saved for them. The desktop app's Outcome card and the yield tabs on Optimize no longer load by themselves: they show a button, and yield runs when you press it.

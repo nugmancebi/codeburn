@@ -103,7 +103,7 @@ struct CursorSyncStatus: Codable, Sendable, Equatable {
     static func settingsFooter(configEnabled: Bool, status: CursorSyncStatus?, now: Date = Date()) -> String {
         if envOff(configEnabled: configEnabled, status: status) { return L("Turned off by CODEBURN_CURSOR_SYNC=0") }
         if configEnabled, let line = status?.line(now: now) { return line.text }
-        return L("Downloads your own usage export with the Cursor app's login, at most once an hour.")
+        return L("Downloads your own usage export with the Cursor app's login, on the interval below.")
     }
 }
 
