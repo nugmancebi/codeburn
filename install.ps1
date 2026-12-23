@@ -42,7 +42,11 @@ try {
   $actual = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash([IO.File]::ReadAllBytes($installer)))
   if ($actual -ne $sha512) { return Fail 'the download does not match the published checksum; it was not run.' }
 
-  Get-Process -Name 'CodeBurn' -ErrorAction SilentlyContinue | Stop-Process -Force
+  # Only this user's own running copy: another signed-in user's process cannot (and must not) be stopped.
+  $ownDir = Join-Path $env:LOCALAPPDATA 'Programs\CodeBurn'
+  Get-Process -Name 'CodeBurn' -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path.StartsWith($ownDir, [StringComparison]::OrdinalIgnoreCase) } |
+    Stop-Process -Force -ErrorAction SilentlyContinue
   Write-Host 'Installing...'
   $proc = Start-Process -FilePath $installer -ArgumentList '/S', '/currentuser' -Wait -PassThru
   if ($proc.ExitCode -ne 0) { return Fail "the installer exited with code $($proc.ExitCode)." }

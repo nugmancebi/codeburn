@@ -12,7 +12,7 @@
     },
     "installer": {
         "script": [
-            "Get-Process -Name 'CodeBurn' -ErrorAction SilentlyContinue | Stop-Process -Force",
+            "Get-Process -Name 'CodeBurn' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith(\"$env:LOCALAPPDATA\\Programs\\CodeBurn\", [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue",
             "$setup = Get-ChildItem \"$dir\\CodeBurn-Setup-*.exe\" | Select-Object -First 1",
             "$p = Start-Process -FilePath $setup.FullName -ArgumentList '/S', '/currentuser' -Wait -PassThru",
             "if ($p.ExitCode -ne 0) { throw \"CodeBurn installer exited with code $($p.ExitCode)\" }"
@@ -20,7 +20,7 @@
     },
     "uninstaller": {
         "script": [
-            "Get-Process -Name 'CodeBurn' -ErrorAction SilentlyContinue | Stop-Process -Force",
+            "Get-Process -Name 'CodeBurn' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith(\"$env:LOCALAPPDATA\\Programs\\CodeBurn\", [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue",
             "$u = \"$env:LOCALAPPDATA\\Programs\\CodeBurn\\Uninstall CodeBurn.exe\"",
             "if (Test-Path $u) { Start-Process -FilePath $u -ArgumentList '/currentuser', '/S' -Wait }"
         ]
