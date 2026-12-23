@@ -70,6 +70,12 @@ describe('createUpdateChecker', () => {
     expect(status).toEqual({ currentVersion: '0.9.16', latestVersion: '0.9.16', updateAvailable: false, tag: null })
   })
 
+  it('is up to date, not unable to check, when the feed answers with no desktop release', async () => {
+    const status = await checker([release('v0.9.20')]).getStatus()
+    expect(status).toEqual({ currentVersion: '0.9.16', latestVersion: '0.9.16', updateAvailable: false, tag: null })
+    expect(await checker([]).getStatus()).toMatchObject({ latestVersion: '0.9.16', updateAvailable: false })
+  })
+
   it('reports no update for an older release', async () => {
     const status = await checker([release('desktop-v0.9.15')]).getStatus()
     expect(status).toMatchObject({ updateAvailable: false, latestVersion: '0.9.15' })

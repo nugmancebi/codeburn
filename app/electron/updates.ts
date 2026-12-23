@@ -117,7 +117,9 @@ export function createUpdateChecker(opts: {
         const latest = pickLatestDesktopVersion(releases)
         lastCheckedAt = now()
         if (!latest) {
-          cached = baselineStatus(opts.currentVersion)
+          // The feed answered but publishes no desktop release (a fork without releases):
+          // nothing newer exists, which is up to date, not a failed check.
+          cached = { ...baselineStatus(opts.currentVersion), latestVersion: opts.currentVersion }
         } else {
           const updateAvailable = compareSemver(latest.version, opts.currentVersion) > 0
           cached = {
