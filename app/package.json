@@ -68,7 +68,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://github.com/getagentseal/codeburn/releases/download/update-feeds"
+        "url": "https://github.com/nugmancebi/codeburn/releases/download/update-feeds"
       }
     ],
     "mac": {

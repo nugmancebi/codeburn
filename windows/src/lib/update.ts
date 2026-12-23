@@ -27,7 +27,7 @@ export type UpdateStage = 'check' | 'install'
 export type InstallRoute = 'store' | 'manual' | 'oneClick'
 
 /// The releases index, for a status that has not arrived yet.
-const RELEASES_URL = 'https://github.com/getagentseal/codeburn/releases'
+const RELEASES_URL = 'https://github.com/nugmancebi/codeburn/releases'
 
 export type UpdateStatus = {
   currentVersion: string

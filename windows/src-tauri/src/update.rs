@@ -34,7 +34,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use crate::cli::CodeburnCli;
 
 const RELEASES_API: &str =
-    "https://api.github.com/repos/getagentseal/codeburn/releases?per_page=20";
+    "https://api.github.com/repos/nugmancebi/codeburn/releases?per_page=20";
 const USER_AGENT: &str = "codeburn-menubar-updater";
 /// The mac's checkIntervalSeconds. A release cadence measured in weeks does not need asking
 /// about more often than this, and the answer is cached on disk so a relaunch does not spend
@@ -59,7 +59,7 @@ pub const APP_UPDATE_COMMAND: &str = "codeburn menubar --force";
 
 /// Where "Download from GitHub" goes. The `windows-v*` tag page carries the `.msi` and its
 /// checksum; the index is the fallback for a check that never named a version.
-const RELEASES_PAGE: &str = "https://github.com/getagentseal/codeburn/releases";
+const RELEASES_PAGE: &str = "https://github.com/nugmancebi/codeburn/releases";
 
 fn release_page(version: Option<&str>) -> String {
     match version {
@@ -1026,7 +1026,7 @@ mod tests {
         assert_eq!(status.cli_update_command, "npm update -g codeburn");
         assert_eq!(
             status.release_url,
-            "https://github.com/getagentseal/codeburn/releases/tag/windows-v0.9.24"
+            "https://github.com/nugmancebi/codeburn/releases/tag/windows-v0.9.24"
         );
 
         // Assembled rather than written out, so the test does not match itself in the source
@@ -1061,7 +1061,7 @@ mod tests {
         status.recompute();
         assert_eq!(
             status.release_url,
-            "https://github.com/getagentseal/codeburn/releases"
+            "https://github.com/nugmancebi/codeburn/releases"
         );
 
         status.latest_version = Some("0.9.23".into());
@@ -1069,7 +1069,7 @@ mod tests {
         assert!(!status.update_available);
         assert_eq!(
             status.release_url,
-            "https://github.com/getagentseal/codeburn/releases"
+            "https://github.com/nugmancebi/codeburn/releases"
         );
     }
 
