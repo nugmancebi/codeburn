@@ -212,8 +212,9 @@ export async function maybeSyncCursor(opts: { force?: boolean; now?: number; fet
       // Keychain consent is user-initiated, as for Claude: a forced sync may ask,
       // and a background one reads only after a read succeeded and none was
       // refused since. The read can raise a macOS prompt, so it is an attempt.
+      // Windows unwraps the key with the user's own DPAPI scope and never asks.
       const locked = { ...state, ...throttle, lastError: STATUS_ERRORS.locked, keychainConsentAt: undefined }
-      if (!force && state.keychainConsentAt === undefined) {
+      if (!force && process.platform === 'darwin' && state.keychainConsentAt === undefined) {
         await writeState(locked)
         throw new Skip(STATUS_ERRORS.locked)
       }

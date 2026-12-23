@@ -79,6 +79,9 @@ beforeEach(async () => {
 
 afterEach(() => vi.restoreAllMocks())
 
+// The keychain cases describe the macOS scheme; on Windows the same blob opens with DPAPI.
+const keychainIt = it.skipIf(process.platform === 'win32')
+
 const dayStart = (ms: number) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }
 const dayBefore = (ms: number) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1).getTime() }
 
@@ -362,7 +365,7 @@ describe.skipIf(!isSqliteAvailable())('cursorSyncStatus', () => {
     return `cursor-safe-storage:v1:${Buffer.concat([Buffer.from('v10'), cipher.update(token), cipher.final()]).toString('base64')}`
   }
 
-  it('never asks the keychain from status or from a background sync without consent', async () => {
+  keychainIt('never asks the keychain from status or from a background sync without consent', async () => {
     expect((await import('../src/quota/security.js')).readKeychainPassword).toBe(readKeychain)
     readKeychain.mockClear()
     writeToken(seal(jwt(), 'k1'))
@@ -373,7 +376,7 @@ describe.skipIf(!isSqliteAvailable())('cursorSyncStatus', () => {
     expect(f).not.toHaveBeenCalled()
   })
 
-  it('asks once on a forced sync, then the background reuses the unlocked blob', async () => {
+  keychainIt('asks once on a forced sync, then the background reuses the unlocked blob', async () => {
     readKeychain.mockClear().mockResolvedValueOnce({ status: 'found', value: 'k2' })
     writeToken(seal(jwt(), 'k2'))
     await maybeSyncCursor({ now: NOW, force: true, fetchImpl: fakeFetch() })
@@ -384,7 +387,7 @@ describe.skipIf(!isSqliteAvailable())('cursorSyncStatus', () => {
     expect((await state()).keychainConsentAt).toBe(NOW)
   })
 
-  it('drops the consent at the first refused background read', async () => {
+  keychainIt('drops the consent at the first refused background read', async () => {
     readKeychain.mockClear()
     writeToken(seal(jwt(), 'k3'))
     await mkdir(dirname(cursorSyncStatePath()), { recursive: true })
@@ -395,7 +398,7 @@ describe.skipIf(!isSqliteAvailable())('cursorSyncStatus', () => {
     expect(readKeychain).toHaveBeenCalledTimes(1)
   })
 
-  it('records an expired encrypted session for status to show', async () => {
+  keychainIt('records an expired encrypted session for status to show', async () => {
     readKeychain.mockResolvedValueOnce({ status: 'found', value: 'k4' })
     writeToken(seal(jwt(SUB, NOW - HOUR), 'k4'))
     await expect(maybeSyncCursor({ now: NOW, force: true, fetchImpl: fakeFetch() })).rejects.toThrow(/expired/)

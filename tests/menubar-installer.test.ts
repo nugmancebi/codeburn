@@ -106,11 +106,11 @@ describe('resolveMenubarReleaseAssets', () => {
     expect(resolved.release.tag_name).toBe('mac-v0.9.15')
     expect(resolved.zip.name).toBe('CodeBurnMenubar-v0.9.15.zip')
     expect(resolved.zip.browser_download_url).toBe(
-      'https://github.com/getagentseal/codeburn/releases/download/mac-v0.9.15/CodeBurnMenubar-v0.9.15.zip'
+      'https://github.com/nugmancebi/codeburn/releases/download/mac-v0.9.15/CodeBurnMenubar-v0.9.15.zip'
     )
     expect(resolved.checksum.name).toBe('CodeBurnMenubar-v0.9.15.zip.sha256')
     expect(resolved.checksum.browser_download_url).toBe(
-      'https://github.com/getagentseal/codeburn/releases/download/mac-v0.9.15/CodeBurnMenubar-v0.9.15.zip.sha256'
+      'https://github.com/nugmancebi/codeburn/releases/download/mac-v0.9.15/CodeBurnMenubar-v0.9.15.zip.sha256'
     )
   })
 
@@ -169,7 +169,7 @@ describe('resolveMenubarReleaseAssets', () => {
   })
 
   it('uses HTTPS proxy for GitHub HTTPS downloads', () => {
-    const proxyUrl = resolveProxyUrlForUrl('https://api.github.com/repos/getagentseal/codeburn/releases', {
+    const proxyUrl = resolveProxyUrlForUrl('https://api.github.com/repos/nugmancebi/codeburn/releases', {
       HTTPS_PROXY: 'http://proxy.company.test:8080',
     })
 
@@ -177,7 +177,7 @@ describe('resolveMenubarReleaseAssets', () => {
   })
 
   it('bypasses proxy when NO_PROXY matches the download host', () => {
-    const proxyUrl = resolveProxyUrlForUrl('https://api.github.com/repos/getagentseal/codeburn/releases', {
+    const proxyUrl = resolveProxyUrlForUrl('https://api.github.com/repos/nugmancebi/codeburn/releases', {
       HTTPS_PROXY: 'http://proxy.company.test:8080',
       NO_PROXY: '.github.com',
     })
@@ -186,7 +186,7 @@ describe('resolveMenubarReleaseAssets', () => {
   })
 })
 
-const ZIP_URL = 'https://github.com/getagentseal/codeburn/releases/download/mac-v0.9.19/CodeBurnMenubar-v0.9.19.zip'
+const ZIP_URL = 'https://github.com/nugmancebi/codeburn/releases/download/mac-v0.9.19/CodeBurnMenubar-v0.9.19.zip'
 const CHECKSUM_URL = `${ZIP_URL}.sha256`
 
 /** Minimal stand-in for the fetch response surface the asset downloads touch. */
@@ -866,7 +866,7 @@ describe('verifyBundleSignature', () => {
 })
 
 describe('fetchLatestMacReleaseAssets', () => {
-  const zipUrl = 'https://github.com/getagentseal/codeburn/releases/download/mac-v0.9.30/CodeBurnMenubar-v0.9.30.zip'
+  const zipUrl = 'https://github.com/nugmancebi/codeburn/releases/download/mac-v0.9.30/CodeBurnMenubar-v0.9.30.zip'
   const json = (status: number, body: unknown) => ({ ok: status === 200, status, headers: { get: () => null }, json: async () => body })
   const scan = [{
     tag_name: 'mac-v0.9.29',
@@ -900,7 +900,7 @@ describe('fetchLatestMacReleaseAssets', () => {
     // names 0.9.26 while 0.9.27 was already installed by hand.
     const feed: ReleaseApiFetch = async () => json(200, {
       version: '0.9.26',
-      url: 'https://github.com/getagentseal/codeburn/releases/download/mac-v0.9.26/CodeBurnMenubar-v0.9.26.zip',
+      url: 'https://github.com/nugmancebi/codeburn/releases/download/mac-v0.9.26/CodeBurnMenubar-v0.9.26.zip',
     })
     const assets = await fetchLatestMacReleaseAssets(feed)
     expect(isFallbackUpgrade(assets, '0.9.27')).toBe(false)
@@ -923,7 +923,7 @@ describe('fetchLatestMacReleaseAssets', () => {
 })
 
 describe('resolveReleaseBase', () => {
-  const DEFAULT = 'https://github.com/getagentseal/codeburn/releases/download'
+  const DEFAULT = 'https://github.com/nugmancebi/codeburn/releases/download'
 
   it('takes only loopback http with a port or a GitHub releases/download base', () => {
     expect(resolveReleaseBase('http://127.0.0.1:8787')).toBe('http://127.0.0.1:8787')
@@ -941,10 +941,10 @@ describe('resolveReleaseBase', () => {
     'http://localhost:8787',
     'http://127.0.0.1.evil.example:8787',
     'https://127.0.0.1:8787',
-    'http://github.com/getagentseal/codeburn/releases/download',
+    'http://github.com/nugmancebi/codeburn/releases/download',
     'https://github.com.evil.example/a/b/releases/download',
-    'https://github.com/getagentseal/codeburn/releases/download/',
-    'https://github.com/getagentseal/codeburn/releases/download/../../x',
+    'https://github.com/nugmancebi/codeburn/releases/download/',
+    'https://github.com/nugmancebi/codeburn/releases/download/../../x',
     'https://github.com/a/b/releases/download?x=1',
   ])('ignores %s', value => {
     expect(resolveReleaseBase(value)).toBe(DEFAULT)

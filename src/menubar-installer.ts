@@ -15,8 +15,8 @@ import {
 
 /// Public GitHub repo that hosts macOS release builds. Normal installs use direct
 /// versioned release asset URLs; the API scan is only a fallback for missing assets.
-const RELEASE_API = 'https://api.github.com/repos/getagentseal/codeburn/releases?per_page=20'
-const DEFAULT_RELEASE_DOWNLOAD_BASE = 'https://github.com/getagentseal/codeburn/releases/download'
+const RELEASE_API = 'https://api.github.com/repos/nugmancebi/codeburn/releases?per_page=20'
+const DEFAULT_RELEASE_DOWNLOAD_BASE = 'https://github.com/nugmancebi/codeburn/releases/download'
 /// `CODEBURN_RELEASE_BASE` points installs and update checks at a local feed server for the
 /// update end-to-end test. Only loopback http or another GitHub releases/download base is taken;
 /// every signature pin still applies, so an override can only offer builds we signed.
@@ -87,7 +87,7 @@ const MAC_RELEASE: ReleaseSpec = {
   assetName: version => `CodeBurnMenubar-v${version}.zip`,
   missingAsset: tag =>
     `No ${APP_BUNDLE_NAME} versioned zip found in release ${tag}. ` +
-    `Check https://github.com/getagentseal/codeburn/releases.`,
+    `Check https://github.com/nugmancebi/codeburn/releases.`,
   noRelease: 'No mac-v* release with a CodeBurnMenubar-v*.zip and checksum was found.',
 }
 
@@ -97,7 +97,7 @@ export const WINDOWS_RELEASE: ReleaseSpec = {
   assetName: version => `CodeBurn.Menubar_${version}_x64_en-US.msi`,
   missingAsset: tag =>
     `No ${WINDOWS_PRODUCT_NAME} .msi found in release ${tag}. ` +
-    `Check https://github.com/getagentseal/codeburn/releases.`,
+    `Check https://github.com/nugmancebi/codeburn/releases.`,
   noRelease: 'No windows-v* release with a CodeBurn.Menubar_*.msi and checksum was found.',
 }
 type ProxyEnv = Partial<Record<'HTTPS_PROXY' | 'https_proxy' | 'HTTP_PROXY' | 'http_proxy' | 'NO_PROXY' | 'no_proxy', string>>

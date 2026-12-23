@@ -245,6 +245,59 @@ describe('runUpdate --json contract', () => {
     expect(f.events()[0]).toMatchObject({ component: 'cli', state: 'skipped', code: 'ok', from: '0.9.25', to: '0.9.26' })
   })
 
+  describe('a CLI linked to a git checkout', () => {
+    const sourceCli = (): GlobalCli => ({
+      launcher: 'C:\\npm\\codeburn.cmd', method: 'source', root: 'C:\\npm\\node_modules\\codeburn', version: '0.9.26', checkout: 'C:\\dev\\codeburn',
+    })
+    const gitRun = (origin: string, behind: string) => async (command: string, args: string[]): Promise<RunResult> => {
+      const ok = (stdout: string): RunResult => ({ code: 0, stdout, stderr: '', timedOut: false })
+      const git = args.slice(2)
+      if (git[0] === 'remote') return ok(`${origin}\n`)
+      if (git[0] === 'rev-list') return ok(`${behind}\n`)
+      return ok('')
+    }
+
+    it('updates from its own origin and never asks the npm registry', async () => {
+      const f = fake({ findGlobalCli: async () => sourceCli() })
+      const calls: string[][] = []
+      const run = gitRun('https://github.com/nugmancebi/codeburn.git', '2')
+      f.deps.run = async (command, args) => { calls.push([command, ...args]); return run(command, args) }
+      expect(await runUpdate({ components: ['cli'], json: true }, f.deps)).toBe(0)
+      const flat = calls.map(c => c.join(' '))
+      expect(flat.some(c => c.includes('pull --ff-only'))).toBe(true)
+      expect(flat.some(c => c.includes('--prefix C:\\dev\\codeburn ci') || c.includes('--prefix C:\\dev\\codeburn run build') || c.includes('ci --no-fund'))).toBe(true)
+      expect(flat.some(c => /\bview\b|install -g/.test(c))).toBe(false)
+      expect(f.events()[1]).toMatchObject({ component: 'cli', state: 'done', code: 'ok' })
+    })
+
+    it('--check reports commits behind origin without pulling', async () => {
+      const f = fake({ findGlobalCli: async () => sourceCli() })
+      const calls: string[] = []
+      const run = gitRun('git@github.com:nugmancebi/codeburn.git', '3')
+      f.deps.run = async (command, args) => { calls.push(args.join(' ')); return run(command, args) }
+      expect(await runUpdate({ components: ['cli'], check: true, json: true }, f.deps)).toBe(0)
+      expect(f.events()[0]).toMatchObject({ component: 'cli', state: 'skipped', code: 'ok' })
+      expect(calls.some(c => c.includes('pull'))).toBe(false)
+    })
+
+    it('is up to date when origin has nothing new', async () => {
+      const f = fake({ findGlobalCli: async () => sourceCli() })
+      f.deps.run = gitRun('https://github.com/nugmancebi/codeburn.git', '0')
+      expect(await runUpdate({ components: ['cli'], json: true }, f.deps)).toBe(0)
+      expect(f.events()[0]).toMatchObject({ component: 'cli', state: 'skipped', code: 'up_to_date' })
+    })
+
+    it('refuses a checkout whose origin is the upstream project', async () => {
+      const f = fake({ findGlobalCli: async () => sourceCli() })
+      const calls: string[] = []
+      const run = gitRun('https://github.com/getagentseal/codeburn.git', '5')
+      f.deps.run = async (command, args) => { calls.push(args.join(' ')); return run(command, args) }
+      await runUpdate({ components: ['cli'], json: true }, f.deps)
+      expect(f.events()[0]).toMatchObject({ component: 'cli', state: 'error', code: 'no_manager' })
+      expect(calls.some(c => c.includes('fetch') || c.includes('pull'))).toBe(false)
+    })
+  })
+
   it('never downgrades a CLI newer than npm latest', async () => {
     const f = fake({ findGlobalCli: async () => npmCli('0.9.27'), npmLatest: '0.9.26' })
     expect(await runUpdate({ components: ['cli'], json: true }, f.deps)).toBe(0)

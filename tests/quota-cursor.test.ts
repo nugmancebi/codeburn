@@ -1,13 +1,13 @@
 // Fixture-driven coverage for the Cursor quota adapter, ported from the
 // menubar's CursorQuotaTests. Every test drives a synthetic JWT and a temp
 // state database; none of them reads the operator's real Cursor session.
-import { createCipheriv, pbkdf2Sync } from 'node:crypto'
+import { createCipheriv, pbkdf2Sync, randomBytes } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   cursorAccessTokenFromDatabase,
@@ -16,6 +16,7 @@ import {
   cursorSessionCookie,
   decodeCursorUsage,
   decryptCursorSafeStorage,
+  decryptCursorSafeStorageWindows,
   fetchCursorQuota,
   unwrapCursorStoredToken,
 } from '../src/quota/cursor.js'
@@ -66,7 +67,12 @@ beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), 'codeburn-cursor-quota-'))
 })
 
+const realPlatform = process.platform
+// The keychain cases describe the macOS scheme; on Windows the same blob opens with DPAPI.
+const onPlatform = (platform: NodeJS.Platform) => Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+
 afterEach(async () => {
+  onPlatform(realPlatform)
   await rm(root, { recursive: true, force: true })
 })
 
@@ -118,23 +124,40 @@ describe('Cursor safe-storage session', () => {
 
   it('treats a locked Safe Storage item as locked, not as an expired login', async () => {
     const stored = encryptSafeStorage(syntheticJWT(), password)
-    const locked = await unwrapCursorStoredToken(stored, async () => ({ status: 'notFound' }))
+    const noWindowsKey = async () => null
+    const locked = await unwrapCursorStoredToken(stored, async () => ({ status: 'notFound' }), noWindowsKey, 'darwin')
     expect(locked).toEqual({ locked: true })
     const opened = await unwrapCursorStoredToken(stored, async (service, accounts) => {
       expect(service).toBe('Cursor Safe Storage')
       expect(accounts[0]).toBe('Cursor Key')
       return { status: 'found', value: password }
-    })
+    }, noWindowsKey, 'darwin')
     expect(opened).toEqual({ token: syntheticJWT() })
   })
 
-  it('names the sync command only on macOS, which has a keychain prompt', () => {
+  it('unlocks a Windows v10 blob with the Local State key and never asks the keychain', async () => {
+    const jwt = syntheticJWT()
+    const key = randomBytes(32)
+    const nonce = randomBytes(12)
+    const cipher = createCipheriv('aes-256-gcm', key, nonce)
+    const sealed = Buffer.concat([cipher.update(jwt, 'utf8'), cipher.final()])
+    const stored = `cursor-safe-storage:v1:${Buffer.concat([Buffer.from('v10'), nonce, sealed, cipher.getAuthTag()]).toString('base64')}`
+    expect(decryptCursorSafeStorageWindows(stored, key)).toBe(jwt)
+    expect(decryptCursorSafeStorageWindows(stored, randomBytes(32))).toBeNull()
+    const keychain = vi.fn(async () => ({ status: 'notFound' as const }))
+    expect(await unwrapCursorStoredToken(stored, keychain, async () => key, 'win32')).toEqual({ token: jwt })
+    expect(await unwrapCursorStoredToken(stored, keychain, async () => null, 'win32')).toEqual({ locked: true })
+    expect(keychain).not.toHaveBeenCalled()
+  })
+
+  it('names the sync command on macOS and Windows, which can open the session', () => {
     expect(cursorLockedMessage('darwin')).toBe('Cursor encrypted its app session. Run codeburn import cursor --sync, then allow the Cursor Safe Storage keychain prompt.')
-    expect(cursorLockedMessage('win32')).toBe('Cursor encrypted its app session, which CodeBurn cannot unlock on Windows yet.')
+    expect(cursorLockedMessage('win32')).toBe('Cursor encrypted its app session and CodeBurn could not open it with your Windows login. Quit and reopen Cursor, then run codeburn import cursor --sync.')
     expect(cursorLockedMessage('linux')).toBe('Cursor encrypted its app session, which CodeBurn cannot unlock on Linux yet.')
   })
 
   it('fetches quota from an encrypted app token without calling it expired', async () => {
+    onPlatform('darwin')
     const token = syntheticJWT()
     const seen: string[] = []
     const result = await fetchCursorQuota({

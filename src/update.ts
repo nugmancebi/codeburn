@@ -45,8 +45,10 @@ export type StepEvent = {
 export type ComponentResult = { installed: string | null; latest: string | null; state: StepState; code: StepCode; method?: string }
 export type ResultEvent = { type: 'result'; ok: boolean; components: Partial<Record<Component, ComponentResult>> }
 
-export type CliMethod = 'npm' | 'brew' | 'pnpm' | 'bun' | 'volta' | 'managed' | 'unknown'
-export type GlobalCli = { launcher: string; method: CliMethod; root: string | null; version: string | null }
+/// `source` is a global command linked to a git checkout (`npm link`): it updates from that
+/// checkout's own `origin`, never from the npm registry, which would replace the link.
+export type CliMethod = 'npm' | 'brew' | 'pnpm' | 'bun' | 'volta' | 'managed' | 'source' | 'unknown'
+export type GlobalCli = { launcher: string; method: CliMethod; root: string | null; version: string | null; checkout?: string }
 export type RunResult = { code: number | null; stdout: string; stderr: string; timedOut: boolean }
 export type RunOptions = { timeoutMs: number; env?: NodeJS.ProcessEnv; verbatim?: boolean }
 export type InstalledApp = { path: string; version: string | null; store?: boolean }
@@ -85,6 +87,7 @@ const MANUAL_COMMAND: Record<CliMethod, string> = {
   bun: 'bun add -g codeburn@latest',
   volta: 'volta install codeburn@latest',
   managed: 'npm install -g codeburn@latest',
+  source: 'git pull --ff-only origin && npm ci && npm run build',
   unknown: 'npm install -g codeburn@latest',
 }
 
@@ -243,6 +246,7 @@ export async function runUpdate(options: UpdateOptions, deps: UpdateDeps): Promi
       finish('cli', 'skipped', 'managed', `${cli.launcher} is bundled with another app and updates with it.`, { ...base, latest: null })
       return null
     }
+    if (cli.method === 'source') return sourceStep(cli, base)
 
     let latest = deps.cliVersion
     let npm: string | null = null
@@ -307,6 +311,66 @@ export async function runUpdate(options: UpdateOptions, deps: UpdateDeps): Promi
     emit({ type: 'step', component: 'cli', state: 'start', from: cli.version ?? undefined, to: latest, message: `Updating CLI to ${latest} with npm...` })
     const install = await runNpm(npm, ['install', '-g', `codeburn@${latest}`, '--force', '--prefer-online', '--no-fund', '--no-audit'], INSTALL_TIMEOUT_MS)
     return afterInstall(cli, install, latest, latest)
+  }
+
+  /// A CLI linked to a git checkout updates from that checkout's own `origin` and nowhere else:
+  /// fetch, fast-forward only, reinstall, rebuild. It refuses to run against the upstream
+  /// project, so a fork can never be pulled back onto the publisher's code by this command.
+  async function sourceStep(cli: GlobalCli, base: { installed: string | null; method: string; command: string }): Promise<string | null> {
+    const dir = cli.checkout!
+    const git = await deps.findExecutable(deps.platform === 'win32' ? 'git.exe' : 'git')
+    const npm = await deps.findExecutable(deps.platform === 'win32' ? 'npm.cmd' : 'npm', dirname(cli.launcher))
+    if (!git || !npm) {
+      finish('cli', 'error', 'no_manager', `${!git ? 'git' : 'npm'} was not found, so the checkout at ${dir} cannot be updated.`, { ...base, latest: null })
+      return null
+    }
+    const inRepo = (...args: string[]) => deps.run(git, ['-C', dir, ...args], { timeoutMs: VIEW_TIMEOUT_MS })
+    const origin = await inRepo('remote', 'get-url', 'origin')
+    const originUrl = origin.stdout.trim()
+    if (origin.code !== 0 || !originUrl || /[/:]getagentseal\/codeburn(\.git)?$/i.test(originUrl)) {
+      finish('cli', 'error', 'no_manager', 'This checkout has no origin of its own (or it is the upstream project); update it manually.', { ...base, latest: null })
+      return null
+    }
+    if (options.local) {
+      finish('cli', 'skipped', 'up_to_date', `CLI ${cli.version} is a checkout of ${originUrl}.`, { ...base, latest: cli.version })
+      return null
+    }
+    const fetched = await inRepo('fetch', '--quiet', 'origin')
+    if (fetched.code !== 0) {
+      finish('cli', 'error', classifyCommandFailure(fetched, 'download_fail'), `Could not fetch ${originUrl}: ${lastLine(fetched.stderr)}`, { ...base, latest: null })
+      return null
+    }
+    const behind = await inRepo('rev-list', '--count', 'HEAD..@{upstream}')
+    const count = Number(behind.stdout.trim())
+    if (behind.code !== 0 || !Number.isInteger(count)) {
+      finish('cli', 'error', 'install_fail', 'The checkout does not track a branch on origin; run: git branch --set-upstream-to=origin/main', { ...base, latest: null })
+      return null
+    }
+    if (count === 0) {
+      finish('cli', 'skipped', 'up_to_date', `CLI ${cli.version} is up to date with ${originUrl}.`, { ...base, latest: cli.version })
+      return null
+    }
+    const latest = cli.version ?? 'latest'
+    if (check) {
+      finish('cli', 'skipped', 'ok', `${count} new commit${count === 1 ? '' : 's'} available from ${originUrl}.`, { ...base, latest })
+      return null
+    }
+    emit({ type: 'step', component: 'cli', state: 'start', from: cli.version ?? undefined, to: latest, message: `Updating CLI from ${originUrl} (${count} commit${count === 1 ? '' : 's'})...` })
+    const pull = await inRepo('pull', '--ff-only', '--quiet', 'origin')
+    if (pull.code !== 0) {
+      finish('cli', 'error', 'install_fail', `git could not fast-forward the checkout: ${lastLine(pull.stderr)}`, { ...base, latest })
+      return null
+    }
+    for (const args of [['ci', '--no-fund', '--no-audit'], ['run', 'build']]) {
+      const step = await runNpm(npm, ['--prefix', dir, ...args], INSTALL_TIMEOUT_MS)
+      if (step.code !== 0) {
+        finish('cli', 'error', classifyCommandFailure(step, 'install_fail'), `npm ${args[0]} failed in ${dir}: ${lastLine(step.stderr)}`, { ...base, latest })
+        return null
+      }
+    }
+    const after = await deps.findGlobalCli()
+    finish('cli', 'done', 'ok', `CLI updated from ${originUrl} to ${after?.version ?? latest}.`, { ...base, latest, to: after?.version ?? latest })
+    return null
   }
 
   async function afterInstall(before: GlobalCli, result: RunResult, target: string, latest: string): Promise<string | null> {
@@ -487,6 +551,9 @@ async function analyzeLauncher(launcher: string): Promise<GlobalCli> {
   if (root) {
     try { version = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version ?? null } catch {}
   }
+  // A link into a git checkout: the real directory, not the registry copy, is what updates.
+  const checkout = root ? await realpath(root).catch(() => null) : null
+  if (checkout && await exists(join(checkout, '.git'))) return { launcher, method: 'source', root, version, checkout }
   return { launcher, method: detectCliMethod(resolved), root, version }
 }
 

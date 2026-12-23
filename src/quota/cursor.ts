@@ -11,11 +11,15 @@
 // the session, so an expired token is terminal until the user signs in again.
 // Cursor 3.27 stores that token as `cursor-safe-storage:v1:` (Chromium v10).
 // That blob is not an expired login: unlock it with the Cursor Safe Storage
-// keychain item, then apply the same JWT checks as a plaintext token.
+// keychain item on macOS, or with the DPAPI-wrapped key in Cursor's
+// `Local State` on Windows, then apply the same JWT checks as a plaintext token.
+import { execFile } from 'node:child_process'
 import { createDecipheriv, pbkdf2Sync } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 
 import { quotaRequestSignal, readKeychainPassword, sanitizeError, type KeychainOutcome } from './security.js'
 import { stepFooter, type QuotaProvider, type QuotaWindow } from './types.js'
@@ -98,10 +102,11 @@ function defaultDeps(): CursorDeps {
   }
 }
 
-/** Only macOS has a keychain prompt to allow; elsewhere CodeBurn cannot open the session yet. */
+/** Only macOS has a keychain prompt to allow; Windows opens the session with the user's own login. */
 export function cursorLockedMessage(platform: string = process.platform): string {
   if (platform === 'darwin') return 'Cursor encrypted its app session. Run codeburn import cursor --sync, then allow the Cursor Safe Storage keychain prompt.'
-  return `Cursor encrypted its app session, which CodeBurn cannot unlock on ${platform === 'win32' ? 'Windows' : 'Linux'} yet.`
+  if (platform === 'win32') return 'Cursor encrypted its app session and CodeBurn could not open it with your Windows login. Quit and reopen Cursor, then run codeburn import cursor --sync.'
+  return 'Cursor encrypted its app session, which CodeBurn cannot unlock on Linux yet.'
 }
 
 /** The locked-session line as a footer; only the macOS wording carries a step. */
@@ -139,11 +144,75 @@ export function decryptCursorSafeStorage(token: string, password: string): strin
   }
 }
 
+/**
+ * Chromium safe-storage v10 on Windows: AES-256-GCM under the `Local State`
+ * key, laid out as nonce (12) | ciphertext | tag (16) after the `v10` marker.
+ */
+export function decryptCursorSafeStorageWindows(token: string, key: Buffer): string | null {
+  if (!isCursorSafeStorageToken(token)) return token
+  const rest = token.slice(SAFE_STORAGE_PREFIX.length)
+  const sep = rest.indexOf(':')
+  if (sep < 0 || rest.slice(0, sep) !== 'v1' || key.length !== 32) return null
+  const blob = Buffer.from(rest.slice(sep + 1), 'base64')
+  if (blob.length < 3 + 12 + 16 || blob.subarray(0, 3).toString('utf8') !== 'v10') return null
+  try {
+    const nonce = blob.subarray(3, 15)
+    const tag = blob.subarray(blob.length - 16)
+    const decipher = createDecipheriv('aes-256-gcm', key, nonce)
+    decipher.setAuthTag(tag)
+    const plain = Buffer.concat([decipher.update(blob.subarray(15, blob.length - 16)), decipher.final()]).toString('utf8').trim()
+    return plain.length > 0 ? plain : null
+  } catch {
+    return null
+  }
+}
+
+export type CursorWindowsKeyReader = () => Promise<Buffer | null>
+
+const DPAPI_PREFIX = 'DPAPI'
+const DPAPI_TIMEOUT_MS = 15_000
+// The wrapped key goes in through the environment, never argv, and only the
+// unwrapped key comes back, on stdout.
+const DPAPI_UNPROTECT = "Add-Type -AssemblyName System.Security; [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($env:CODEBURN_DPAPI_BLOB), $null, 'CurrentUser'))"
+
+export function cursorLocalStatePath(home: string = os.homedir()): string {
+  return path.join(home, 'AppData', 'Roaming', 'Cursor', 'Local State')
+}
+
+/** The AES key Cursor's Electron safeStorage uses on Windows, unwrapped with the user's DPAPI scope. */
+export async function readCursorWindowsSafeStorageKey(localStatePath: string = cursorLocalStatePath()): Promise<Buffer | null> {
+  if (process.platform !== 'win32') return null
+  try {
+    const state = JSON.parse(await readFile(localStatePath, 'utf8')) as { os_crypt?: { encrypted_key?: unknown } }
+    const wrapped = state.os_crypt?.encrypted_key
+    if (typeof wrapped !== 'string') return null
+    const raw = Buffer.from(wrapped, 'base64')
+    if (raw.subarray(0, DPAPI_PREFIX.length).toString('latin1') !== DPAPI_PREFIX) return null
+    const { stdout } = await promisify(execFile)('powershell', ['-NoProfile', '-NonInteractive', '-Command', DPAPI_UNPROTECT], {
+      env: { ...process.env, CODEBURN_DPAPI_BLOB: raw.subarray(DPAPI_PREFIX.length).toString('base64') },
+      timeout: DPAPI_TIMEOUT_MS,
+      windowsHide: true,
+      maxBuffer: 64 * 1024,
+    })
+    const key = Buffer.from(stdout.trim(), 'base64')
+    return key.length === 32 ? key : null
+  } catch {
+    return null
+  }
+}
+
 export async function unwrapCursorStoredToken(
   token: string,
   readKeychain: CursorKeychainReader,
+  readWindowsKey: CursorWindowsKeyReader = readCursorWindowsSafeStorageKey,
+  platform: string = process.platform,
 ): Promise<{ token: string } | { locked: true }> {
   if (!isCursorSafeStorageToken(token)) return { token }
+  if (platform === 'win32') {
+    const windowsKey = await readWindowsKey()
+    const jwt = windowsKey ? decryptCursorSafeStorageWindows(token, windowsKey) : null
+    return jwt ? { token: jwt } : { locked: true }
+  }
   const key = await readKeychain(SAFE_STORAGE_SERVICE, SAFE_STORAGE_ACCOUNTS)
   if (key.status !== 'found') return { locked: true }
   const jwt = decryptCursorSafeStorage(token, key.value)

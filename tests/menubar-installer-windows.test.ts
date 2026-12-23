@@ -37,7 +37,7 @@ function asset(name: string) {
 }
 
 const MSI_URL =
-  'https://github.com/getagentseal/codeburn/releases/download/windows-v0.9.20/CodeBurn.Menubar_0.9.20_x64_en-US.msi'
+  'https://github.com/nugmancebi/codeburn/releases/download/windows-v0.9.20/CodeBurn.Menubar_0.9.20_x64_en-US.msi'
 const MSI_BYTES = 'msi-bytes'
 
 function sha256(text: string): string {
